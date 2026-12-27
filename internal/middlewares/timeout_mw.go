@@ -41,6 +41,12 @@ func TimeoutMW() func(ctx *gin.Context) {
 			ctx.AbortWithStatusJSON(http.StatusInternalServerError, resp)
 			return
 		case <-timeoutCtx.Done():
+			// The handler goroutine still uses ctx; wait for it to return before
+			// writing the response or returning, so ctx is never shared unsynchronised.
+			select {
+			case <-finish:
+			case <-panicChan:
+			}
 			// Check if it's a timeout or cancellation
 			if timeoutCtx.Err() == context.DeadlineExceeded {
 				resp.ToResponse(cerrors.ErrCodeMapper[cerrors.ErrGenericRequestTimedOut], cerrors.ErrMessageMapper[cerrors.ErrGenericRequestTimedOut], nil, nil, nil)
